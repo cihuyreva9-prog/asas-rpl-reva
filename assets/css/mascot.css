@@ -1,0 +1,80 @@
+/* Maskot kelinci Pinjamin - dibuat dengan CSS agar selalu bisa bergerak */
+@keyframes bunny-hop {
+    0%, 100% { transform: translate3d(0, 0, 0) rotate(-2deg); }
+    45% { transform: translate3d(0, -24px, 0) rotate(3deg); }
+    60% { transform: translate3d(0, -24px, 0) rotate(-2deg); }
+}
+@keyframes bunny-ear-left { 0%, 100% { transform: rotate(-12deg); } 50% { transform: rotate(-28deg) translateY(-4px); } }
+@keyframes bunny-ear-right { 0%, 100% { transform: rotate(12deg); } 50% { transform: rotate(28deg) translateY(-4px); } }
+@keyframes bunny-wave { 0%, 100% { transform: rotate(18deg); } 50% { transform: rotate(72deg) translateY(-7px); } }
+@keyframes bunny-step-left { 0%, 100% { transform: rotate(8deg) translateY(0); } 50% { transform: rotate(-13deg) translateY(-6px); } }
+@keyframes bunny-step-right { 0%, 100% { transform: rotate(-8deg) translateY(0); } 50% { transform: rotate(13deg) translateY(-6px); } }
+@keyframes bunny-blink { 0%, 42%, 46%, 100% { transform: scaleY(1); } 44% { transform: scaleY(.08); } }
+@keyframes bunny-shadow { 0%, 100% { transform: scaleX(1); opacity: .22; } 50% { transform: scaleX(.62); opacity: .1; } }
+
+.hero-mascot {
+    position: absolute; right: 18px; bottom: 18px; width: 132px; height: 145px;
+    z-index: 2; opacity: 1; cursor: pointer; will-change: transform;
+    transform: translate3d(0, var(--bunny-y, 0px), 0) rotate(var(--bunny-tilt, 0deg));
+}
+.hero-mascot.mascot-live { animation: bunny-hop 1.55s ease-in-out infinite; }
+
+/* Sisakan kolom khusus maskot agar tidak menutup judul dan deskripsi hero. */
+.whiteboard-hero > div:nth-child(2) {
+    position: relative;
+    z-index: 3;
+    width: min(570px, calc(100% - 190px));
+    max-width: none;
+    box-sizing: border-box;
+}
+
+.bunny-ear {
+    position: absolute; top: 0; width: 30px; height: 58px; border: 4px solid #3f294f;
+    border-radius: 55% 55% 45% 45%; background: #fff7fb; z-index: 0;
+}
+.bunny-ear::after { content: ''; position: absolute; inset: 8px 7px; border-radius: inherit; background: #ff9bbd; }
+.bunny-ear-left { left: 28px; transform: rotate(-12deg); }
+.bunny-ear-right { right: 27px; transform: rotate(12deg); }
+.mascot-live .bunny-ear-left { animation: bunny-ear-left .78s ease-in-out infinite; }
+.mascot-live .bunny-ear-right { animation: bunny-ear-right .78s ease-in-out infinite; }
+
+.bunny-face {
+    position: absolute; left: 13px; bottom: 26px; width: 106px; height: 88px;
+    border: 4px solid #3f294f; border-radius: 48% 48% 43% 43%;
+    background: linear-gradient(145deg, #fffdfd, #ffe7f0); box-shadow: 6px 8px 0 #3f294f; z-index: 2;
+}
+.bunny-eye { position: absolute; top: 31px; width: 13px; height: 18px; border-radius: 50%; background: #3f294f; }
+.bunny-eye-left { left: 27px; } .bunny-eye-right { right: 27px; }
+.mascot-live .bunny-eye { animation: bunny-blink 3.1s ease-in-out infinite; }
+.bunny-eye-right { animation-delay: .15s; }
+.bunny-cheek { position: absolute; top: 55px; width: 16px; height: 9px; border-radius: 50%; background: #ff9bbd; opacity: .85; }
+.bunny-cheek-left { left: 13px; } .bunny-cheek-right { right: 13px; }
+.bunny-mouth { position: absolute; left: 47px; top: 54px; width: 12px; height: 11px; border-bottom: 3px solid #3f294f; border-radius: 50%; }
+
+.bunny-arm { position: absolute; top: 78px; width: 31px; height: 15px; border: 4px solid #3f294f; border-radius: 14px; background: #ffd15c; z-index: 1; }
+.bunny-arm-left { left: 0; transform: rotate(-22deg); }
+.bunny-arm-right { right: 0; transform-origin: left center; transform: rotate(18deg); }
+.mascot-live .bunny-arm-right { animation: bunny-wave .62s ease-in-out infinite; }
+.bunny-arm::after { content: '✦'; position: absolute; top: -14px; color: #ff5f93; font-size: 18px; }
+.bunny-arm-left::after { left: -10px; } .bunny-arm-right::after { right: -10px; }
+
+.bunny-foot { position: absolute; bottom: 17px; width: 34px; height: 18px; border: 4px solid #3f294f; border-radius: 50%; background: #ff9bbd; z-index: 1; }
+.bunny-foot-left { left: 25px; } .bunny-foot-right { right: 25px; }
+.mascot-live .bunny-foot-left { animation: bunny-step-left .48s ease-in-out infinite; }
+.mascot-live .bunny-foot-right { animation: bunny-step-right .48s ease-in-out .24s infinite; }
+.bunny-shadow { position: absolute; left: 19px; bottom: 5px; width: 95px; height: 15px; border-radius: 50%; background: #3f294f; z-index: 0; }
+.mascot-live .bunny-shadow { animation: bunny-shadow 1.55s ease-in-out infinite; }
+
+@media (max-width: 850px) {
+    .hero-mascot { right: 10px; bottom: 12px; zoom: .72; }
+    .whiteboard-hero > div:nth-child(2) { width: calc(100% - 150px); }
+}
+@media (max-width: 600px) {
+    .hero-mascot { right: 2px; bottom: 6px; zoom: .58; }
+    .whiteboard-hero > div:nth-child(2) { width: calc(100% - 120px); padding-right: 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .mascot-live .bunny-ear-left, .mascot-live .bunny-ear-right,
+    .mascot-live .bunny-arm-right, .mascot-live .bunny-eye, .mascot-live .bunny-foot-left,
+    .mascot-live .bunny-foot-right, .mascot-live .bunny-shadow { animation: none !important; }
+}
