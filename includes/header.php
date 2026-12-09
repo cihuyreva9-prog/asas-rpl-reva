@@ -10,7 +10,7 @@ $pageSlug = strtolower(str_replace(' ', '-', $pageTitle));
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= e($pageTitle) ?> · Pinjamin</title>
-    <link rel="stylesheet" href="../assets/css/style.css?v=20261207-4">
+    <link rel="stylesheet" href="../assets/css/style.css?v=20261209-10">
     <link rel="stylesheet" href="../assets/css/theme-reference.css?v=20261207-3">
     <link rel="stylesheet" href="../assets/css/mascot.css?v=20261207-5">
 </head>

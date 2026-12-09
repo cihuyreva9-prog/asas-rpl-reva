@@ -4,6 +4,8 @@ $currentPage = $_GET['page'] ?? 'dashboard';
 
 $isDashboard = ($active === 'dashboard.php' && $currentPage === 'dashboard');
 $isBarang = ($active === 'dashboard.php' && $currentPage === 'barang');
+$role = current_user()['role'] ?? '';
+$canManage = in_array($role, ['admin', 'petugas'], true);
 ?>
 
 <nav class="nav-menu">
@@ -17,35 +19,39 @@ $isBarang = ($active === 'dashboard.php' && $currentPage === 'barang');
         ⇄ <span>Peminjaman</span>
     </a>
 
-    <a class="<?= $active === 'pengembalian.php' ? 'active' : '' ?>" href="pengembalian.php">
+    <?php if ($role === 'petugas'): ?><a class="<?= $active === 'pengembalian.php' ? 'active' : '' ?>" href="pengembalian.php">
         ↩ <span>Pengembalian</span>
-    </a>
+    </a><?php endif; ?>
 
     <span class="nav-label">🌼 Data master</span>
 
-    <a class="<?= $isBarang ? 'active' : '' ?>" href="dashboard.php?page=barang">
+    <?php if ($canManage): ?><a class="<?= $isBarang ? 'active' : '' ?>" href="dashboard.php?page=barang">
         ▤ <span>Data Barang</span>
-    </a>
+    </a><?php endif; ?>
 
     <a class="<?= $active === 'galeri-barang.php' ? 'active' : '' ?>" href="galeri-barang.php">
         ▧ <span>Katalog Visual</span>
     </a>
+    <?php if ($canManage): ?><a class="<?= $active === 'barcode.php' ? 'active' : '' ?>" href="barcode.php">▥ <span>Cetak Barcode</span></a><?php endif; ?>
 
-    <a class="<?= $active === 'kategori.php' ? 'active' : '' ?>" href="kategori.php">
+    <?php if ($canManage): ?><a class="<?= $active === 'kategori.php' ? 'active' : '' ?>" href="kategori.php">
         ▦ <span>Kategori</span>
-    </a>
+    </a><?php endif; ?>
 
-    <a class="<?= $active === 'pengguna.php' ? 'active' : '' ?>" href="pengguna.php">
+    <?php if ($role === 'admin'): ?><a class="<?= $active === 'pengguna.php' ? 'active' : '' ?>" href="pengguna.php">
         ♙ <span>Pengguna</span>
-    </a>
+    </a><?php endif; ?>
 
     <span class="nav-label">☀️ Lainnya</span>
 
-    <a class="<?= $active === 'laporan.php' ? 'active' : '' ?>" href="laporan.php">
+    <?php if ($canManage): ?><a class="<?= $active === 'laporan.php' ? 'active' : '' ?>" href="laporan.php">
         ▥ <span>Laporan</span>
-    </a>
+    </a><?php endif; ?>
 
-    <a class="<?= $active === 'pengaturan.php' ? 'active' : '' ?>" href="pengaturan.php">
+    <?php if ($role === 'admin'): ?><a class="<?= $active === 'pengaturan.php' ? 'active' : '' ?>" href="pengaturan.php">
         ⚙ <span>Pengaturan</span>
-    </a>
+    </a><?php endif; ?>
+    <?php if ($role === 'admin'): ?><a class="<?= $active === 'backup.php' ? 'active' : '' ?>" href="backup.php">
+        ⇩ <span>Unduh Backup SQL</span>
+    </a><?php endif; ?>
 </nav>

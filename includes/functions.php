@@ -14,7 +14,9 @@ function csrf_token(): string { return $_SESSION['csrf'] ??= bin2hex(random_byte
 function csrf_field(): string { return '<input type="hidden" name="csrf" value="' . e(csrf_token()) . '">'; }
 function check_csrf(): void { if (!hash_equals($_SESSION['csrf'] ?? '', $_POST['csrf'] ?? '')) { http_response_code(419); exit('Sesi formulir kedaluwarsa.'); } }
 function current_user(): ?array { return $_SESSION['user'] ?? null; }
-function role_label(string $role): string { return ['admin' => 'Administrator', 'petugas' => 'Petugas', 'peminjam' => 'Peminjam'][$role] ?? ucfirst($role); }
+function role_label(string $role): string { return ['admin' => 'Administrator', 'petugas' => 'Petugas', 'siswa' => 'Peminjam', 'peminjam' => 'Peminjam'][$role] ?? ucfirst($role); }
+function is_siswa(?array $user = null): bool { $user ??= current_user(); return in_array($user['role'] ?? '', ['siswa', 'peminjam'], true); }
+function role_can(array $roles): bool { $role = current_user()['role'] ?? ''; return in_array($role, $roles, true) || (in_array('siswa', $roles, true) && $role === 'peminjam'); }
 function badge(string $value): string { $class = strtolower(str_replace(' ', '-', $value)); return '<span class="badge badge-' . e($class) . '">' . e(ucfirst($value)) . '</span>'; }
 function count_rows(PDO $pdo, string $table): int { return (int) $pdo->query("SELECT COUNT(*) FROM `{$table}`")->fetchColumn(); }
 function nilai_pengaturan(string $key, string $default = ''): string
@@ -45,3 +47,44 @@ function simpan_gambar_barang(array $file): ?string
     return $name;
 }
 function hapus_gambar_barang(?string $name): void { if ($name && is_file(__DIR__ . '/../uploads/barang/' . basename($name))) @unlink(__DIR__ . '/../uploads/barang/' . basename($name)); }
+function sync_barang_units(PDO $pdo, int $idBarang, string $kodeBarang, int $stok): void
+{
+    if ($idBarang <= 0 || $stok < 0) throw new RuntimeException('Data unit barang tidak valid.');
+    $borrowed = $pdo->prepare("SELECT COUNT(*) FROM barang_unit WHERE id_barang=? AND status='dipinjam'");
+    $borrowed->execute([$idBarang]);
+    $targetUnits = $stok + (int) $borrowed->fetchColumn();
+
+    $count = $pdo->prepare("SELECT COUNT(*) FROM barang_unit WHERE id_barang=? AND status IN ('tersedia','dipesan','dipinjam')");
+    $count->execute([$idBarang]);
+    $existingUnits = (int) $count->fetchColumn();
+    $removeCount = max(0, $existingUnits - $targetUnits);
+    if ($removeCount > 0) {
+        $delete = $pdo->prepare("DELETE FROM barang_unit WHERE id_barang=? AND status='tersedia' ORDER BY nomor_unit DESC LIMIT {$removeCount}");
+        $delete->execute([$idBarang]);
+    }
+
+    $count->execute([$idBarang]);
+    $existingUnits = (int) $count->fetchColumn();
+    $nextNumber = $pdo->prepare('SELECT COALESCE(MAX(nomor_unit),0)+1 FROM barang_unit WHERE id_barang=?');
+    $nextNumber->execute([$idBarang]);
+    $unitNumber = (int) $nextNumber->fetchColumn();
+    $insert = $pdo->prepare('INSERT INTO barang_unit (id_barang,nomor_unit,kode_barcode) VALUES (?,?,?)');
+    while ($existingUnits < $targetUnits) {
+        $insert->execute([$idBarang, $unitNumber, $kodeBarang . '-' . str_pad((string) $unitNumber, 4, '0', STR_PAD_LEFT)]);
+        $existingUnits++;
+        $unitNumber++;
+    }
+
+    $update = $pdo->prepare("UPDATE barang_unit SET kode_barcode=? WHERE id_barang=? AND nomor_unit=? AND status='tersedia'");
+    $units = $pdo->prepare("SELECT nomor_unit FROM barang_unit WHERE id_barang=? AND status='tersedia'");
+    $units->execute([$idBarang]);
+    while ($unit = $units->fetch()) {
+        $unitNumber = (int) $unit['nomor_unit'];
+        $update->execute([$kodeBarang . '-' . str_pad((string) $unitNumber, 4, '0', STR_PAD_LEFT), $idBarang, $unitNumber]);
+    }
+}
+
+function ensure_barang_units(PDO $pdo, int $idBarang, string $kodeBarang, int $stok): void
+{
+    sync_barang_units($pdo, $idBarang, $kodeBarang, $stok);
+}

@@ -5,6 +5,10 @@ require_once __DIR__ . '/../includes/auth.php';
 $pdo = db();
 $page = $_GET['page'] ?? 'dashboard';
 
+if ($page === 'barang') {
+    require_role(['admin', 'petugas']);
+}
+
 if (!in_array($page, ['dashboard', 'barang'], true)) {
     $page = 'dashboard';
 }
@@ -139,6 +143,7 @@ if ($page === 'barang' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 $keterangan,
                 $gambar
             ]);
+            sync_barang_units($pdo, (int) $pdo->lastInsertId(), $kode, $stok);
 
             inv_flash('success', 'Barang berhasil ditambahkan.');
             inv_redirect();
@@ -243,6 +248,7 @@ if ($page === 'barang' && $_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $paramsEdit[] = $id;
             $stmt->execute($paramsEdit);
+            sync_barang_units($pdo, $id, $kode, $stok);
 
             inv_flash('success', 'Data barang berhasil diperbarui.');
             inv_redirect();
@@ -305,7 +311,35 @@ if ($page === 'barang' && $_SERVER['REQUEST_METHOD'] === 'POST') {
 |--------------------------------------------------------------------------
 */
 
-if ($page === 'dashboard') {
+if ($page === 'dashboard' && is_siswa($user)) {
+    $studentId = (int) $user['id_user'];
+
+    $studentStatsQuery = $pdo->prepare("
+        SELECT
+            COUNT(CASE WHEN status IN ('menunggu','disetujui') THEN 1 END) AS active_applications,
+            COUNT(CASE WHEN status='disetujui' THEN 1 END) AS approved_loans,
+            COUNT(CASE WHEN status='dikembalikan' THEN 1 END) AS returned_loans,
+            COUNT(CASE WHEN status='disetujui' AND tgl_kembali_rencana<CURDATE() THEN 1 END) AS overdue_loans
+        FROM peminjaman
+        WHERE id_user=?
+    ");
+    $studentStatsQuery->execute([$studentId]);
+    $studentStats = $studentStatsQuery->fetch();
+    $availableUnits = (int) $pdo->query('SELECT COALESCE(SUM(stok),0) FROM barang WHERE stok>0')->fetchColumn();
+
+    $studentLoansQuery = $pdo->prepare("
+        SELECT p.id_peminjaman,p.jumlah,p.tgl_pengajuan,p.tgl_kembali_rencana,p.status,
+               b.nama_barang,pg.tgl_kembali
+        FROM peminjaman p
+        JOIN barang b ON b.id_barang=p.id_barang
+        LEFT JOIN pengembalian pg ON pg.id_peminjaman=p.id_peminjaman
+        WHERE p.id_user=?
+        ORDER BY p.id_peminjaman DESC
+        LIMIT 5
+    ");
+    $studentLoansQuery->execute([$studentId]);
+    $studentLoans = $studentLoansQuery->fetchAll();
+} elseif ($page === 'dashboard') {
 
     $stats = [
         ['Total Barang', count_rows($pdo, 'barang'), '📦', 'peach'],
@@ -409,6 +443,13 @@ if ($page === 'barang') {
     $stmt = $pdo->prepare($sql);
     $stmt->execute($params);
     $dataBarang = $stmt->fetchAll();
+    $barcodeQuery = $pdo->prepare("SELECT GROUP_CONCAT(kode_barcode ORDER BY nomor_unit SEPARATOR ',') FROM barang_unit WHERE id_barang=? AND status='tersedia'");
+    foreach ($dataBarang as &$barang) {
+        ensure_barang_units($pdo, (int) $barang['id_barang'], $barang['kode_barang'], (int) $barang['stok']);
+        $barcodeQuery->execute([(int) $barang['id_barang']]);
+        $barang['barcode_codes'] = $barcodeQuery->fetchColumn() ?: '';
+    }
+    unset($barang);
 
     $dataKategori = $pdo->query("
         SELECT id_kategori, nama_kategori
@@ -440,7 +481,100 @@ if ($page === 'barang') {
 require __DIR__ . '/../includes/header.php';
 ?>
 
-<?php if ($page === 'dashboard'): ?>
+<?php if ($page === 'dashboard' && is_siswa($user)): ?>
+
+<div class="student-dashboard">
+    <section class="student-welcome">
+        <div>
+            <span class="student-eyebrow">Area peminjam</span>
+            <h2>Halo, <?= e($namaAdmin) ?>!</h2>
+            <p>Pantau pengajuan dan temukan barang yang bisa kamu pinjam.</p>
+        </div>
+        <div class="student-welcome-actions">
+            <a class="btn btn-primary" href="peminjaman.php">+ Ajukan peminjaman</a>
+            <a class="btn btn-soft" href="galeri-barang.php">Jelajahi katalog</a>
+        </div>
+    </section>
+
+    <div class="student-stat-grid">
+        <article class="student-stat-card student-stat-lilac">
+            <span class="student-stat-icon">📝</span>
+            <div><small>Pengajuan aktif</small><strong><?= (int) $studentStats['active_applications'] ?> / 3</strong></div>
+        </article>
+        <article class="student-stat-card student-stat-mint">
+            <span class="student-stat-icon">📦</span>
+            <div><small>Sedang dipinjam</small><strong><?= (int) $studentStats['approved_loans'] ?></strong></div>
+        </article>
+        <article class="student-stat-card student-stat-peach">
+            <span class="student-stat-icon">✅</span>
+            <div><small>Selesai dikembalikan</small><strong><?= (int) $studentStats['returned_loans'] ?></strong></div>
+        </article>
+        <article class="student-stat-card student-stat-blue">
+            <span class="student-stat-icon">🏷️</span>
+            <div><small>Unit tersedia</small><strong><?= $availableUnits ?></strong></div>
+        </article>
+    </div>
+
+    <?php if ((int) $studentStats['overdue_loans'] > 0): ?>
+        <div class="alert alert-error">
+            Kamu memiliki <?= (int) $studentStats['overdue_loans'] ?> peminjaman yang melewati tanggal kembali. Silakan hubungi petugas untuk mencatat pengembalian.
+        </div>
+    <?php endif; ?>
+
+    <div class="student-dashboard-columns">
+        <section class="panel student-loan-panel">
+            <div class="panel-heading">
+                <div>
+                    <h2>Aktivitas peminjaman</h2>
+                    <p class="muted">Lima pengajuan terbaru milikmu.</p>
+                </div>
+                <a class="btn btn-small btn-soft" href="peminjaman.php">Lihat semua</a>
+            </div>
+
+            <?php if ($studentLoans): ?>
+                <div class="student-loan-list">
+                    <?php foreach ($studentLoans as $loan): ?>
+                        <article class="student-loan-row">
+                            <div class="student-loan-item">
+                                <strong><?= e($loan['nama_barang']) ?></strong>
+                                <small><?= (int) $loan['jumlah'] ?> unit · diajukan <?= e(date('d M Y', strtotime($loan['tgl_pengajuan']))) ?></small>
+                            </div>
+                            <div class="student-loan-date">
+                                <small><?= $loan['tgl_kembali'] ? 'Dikembalikan' : 'Rencana kembali' ?></small>
+                                <strong><?= e(date('d M Y', strtotime($loan['tgl_kembali'] ?: $loan['tgl_kembali_rencana']))) ?></strong>
+                            </div>
+                            <div class="student-loan-actions">
+                                <?= badge($loan['status']) ?>
+                                <a class="btn btn-small btn-soft" href="struk.php?id=<?= (int) $loan['id_peminjaman'] ?>" target="_blank">Struk</a>
+                            </div>
+                        </article>
+                    <?php endforeach; ?>
+                </div>
+            <?php else: ?>
+                <div class="student-empty">
+                    <span>📚</span>
+                    <strong>Belum ada pengajuan</strong>
+                    <p class="muted">Pilih barang dari katalog untuk memulai peminjaman.</p>
+                    <a class="btn btn-primary" href="galeri-barang.php">Lihat katalog</a>
+                </div>
+            <?php endif; ?>
+        </section>
+
+        <aside class="panel student-guide-panel">
+            <span class="student-guide-icon">💡</span>
+            <h2>Tips peminjaman</h2>
+            <p class="muted">Kamu dapat memiliki maksimal tiga pengajuan aktif. Pengajuan yang menunggu persetujuan maupun sedang dipinjam sama-sama menggunakan jatah.</p>
+            <div class="student-limit">
+                <span>Jatah pengajuan aktif</span>
+                <strong><?= max(0, 3 - (int) $studentStats['active_applications']) ?> dari 3 tersisa</strong>
+            </div>
+            <p class="muted">Setelah pengajuan ditolak atau barang dikembalikan, jatah akan tersedia kembali.</p>
+            <a class="btn btn-primary btn-block" href="peminjaman.php">Kelola peminjaman saya</a>
+        </aside>
+    </div>
+</div>
+
+<?php elseif ($page === 'dashboard'): ?>
 
 <!-- ======================================================
      KONTEN DASHBOARD
@@ -475,7 +609,7 @@ require __DIR__ . '/../includes/header.php';
     </div>
 
     <a class="btn btn-primary" href="peminjaman.php">
-        + Buat peminjaman
+        Kelola peminjaman
     </a>
 </section>
 
@@ -1161,6 +1295,7 @@ require __DIR__ . '/../includes/header.php';
                         <th>Nama Barang</th>
                         <th>Kategori</th>
                         <th>Stok</th>
+                        <th>Daftar Kode Barcode Unit Per Unit</th>
                         <th>Kondisi</th>
                         <th>Keterangan</th>
                         <th>Aksi</th>
@@ -1221,6 +1356,18 @@ require __DIR__ . '/../includes/header.php';
                             </td>
 
                             <td>
+                                <?php if ($b['barcode_codes'] !== ''): ?>
+                                    <div class="unit-barcode-list">
+                                        <?php foreach (explode(',', $b['barcode_codes']) as $barcodeCode): ?>
+                                            <span class="unit-barcode-tag"><?= inv_escape($barcodeCode) ?></span>
+                                        <?php endforeach; ?>
+                                    </div>
+                                <?php else: ?>
+                                    <span class="muted">Tidak ada unit tersedia</span>
+                                <?php endif; ?>
+                            </td>
+
+                            <td>
                                 <span class="inv-condition <?= $classKondisi ?>">
                                     <?= inv_escape(ucwords($b['kondisi'])) ?>
                                 </span>
@@ -1259,7 +1406,7 @@ require __DIR__ . '/../includes/header.php';
                 <?php else: ?>
 
                     <tr>
-                        <td colspan="8">
+                        <td colspan="9">
                             <div class="inv-empty">
                                 <div style="font-size:38px;margin-bottom:8px">📦</div>
                                 <strong>Data barang belum ditemukan</strong>
